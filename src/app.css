@@ -464,7 +464,6 @@ body { color: var(--color-text); background: var(--color-page-bg); font-family: 
 .authview-workspace .ant-table-cell:has(.authview-app-name) { border-inline-end: 1px solid var(--color-border-subtle); font-weight: 600; }
 .prototype-table-workspace.authview-workspace .ant-table-thead > tr > th:last-child,
 .prototype-table-workspace.authview-workspace .ant-table-tbody > tr > td:last-child { padding-inline: 16px; }
-.authview-workspace .authview-pagination { padding: 24px 20px; }
 .authorization-type-tag.ant-tag,
 .authorization-operation-tag.ant-tag,
 .authorization-condition-tag.ant-tag { margin-inline-end: 0; font-size: 14px; }
@@ -553,6 +552,7 @@ body { color: var(--color-text); background: var(--color-page-bg); font-family: 
 .prototype-table-scroll::-webkit-scrollbar-thumb { border: 2px solid transparent; border-radius: 8px; background: rgba(82, 87, 102, 0.32); background-clip: padding-box; }
 .prototype-table-scroll::-webkit-scrollbar-thumb:hover { background: rgba(82, 87, 102, 0.52); background-clip: padding-box; }
 .prototype-table-pagination { display: flex; flex: 0 0 auto; justify-content: center; padding: 24px 0 0; }
+.prototype-table-pagination.access-table-pagination { padding: 24px 20px; }
 .prototype-table-pagination .ant-pagination { margin: 0; }
 .prototype-table-workspace .ant-table { width: 100%; table-layout: fixed; }
 .prototype-table-workspace .prototype-table-scroll .ant-table,
@@ -593,7 +593,7 @@ body { color: var(--color-text); background: var(--color-page-bg); font-family: 
 .audit-log-tools .ant-btn { display: inline-flex; align-items: center; justify-content: center; color: var(--color-text-tertiary); }
 .audit-log-tools .ant-btn:hover { color: var(--color-brand); background: var(--color-brand-light); }
 .audit-date-filter > .ant-picker { width: 242px; }
-.audit-log-table-container { margin-top: 16px; margin-bottom: 0; padding-bottom: 24px; }
+.audit-log-table-container { margin-top: 16px; margin-bottom: 0; }
 .audit-log-table-scroll { min-height: 0; }
 .audit-log-workspace .ant-table-tbody > tr > td { vertical-align: middle; }
 .audit-log-workspace .ant-table-thead > tr > th:last-child,

@@ -1,6 +1,6 @@
 import { Button, Card, Checkbox, DatePicker, Descriptions, Empty, Flex, Form, Input, message, Modal, Pagination, Popconfirm, Radio, Select, Space, Tabs, Table, Tag, Tooltip, Typography } from "antd";
 import zhCN from "antd/locale/zh_CN";
-import { AllApplication, ApiApp, Clear as ClearOutlined, Close as CloseOutlined, DataSheet, DatabaseTime, Delete as DeleteOutlined, Down as DownOutlined, FileCode, Notes, Plus as PlusOutlined, Permissions, PreviewOpen, Search as SearchOutlined, Time, User } from "@icon-park/react";
+import { AllApplication, ApiApp, Clear as ClearOutlined, Close as CloseOutlined, DataSheet, DatabaseTime, Delete as DeleteOutlined, DoubleLeft, DoubleRight, Down as DownOutlined, FileCode, Left, More, Notes, Plus as PlusOutlined, Permissions, PreviewOpen, Right, Search as SearchOutlined, Time, User } from "@icon-park/react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { OverflowTooltip } from "../components/OverflowTooltip";
@@ -570,6 +570,46 @@ const associationRows: Record<AssociationType, AssociationRow[]> = {
   ],
 };
 
+function AccessTablePagination({ current, pageSize, total, onChange }: {
+  current: number;
+  pageSize: number;
+  total: number;
+  onChange: (page: number, pageSize: number) => void;
+}) {
+  return (
+    <div className="prototype-table-pagination access-table-pagination">
+      <Pagination
+        current={current}
+        pageSize={pageSize}
+        total={total}
+        pageSizeOptions={[10, 20, 50]}
+        showSizeChanger={{ suffixIcon: <DownOutlined size={16} /> }}
+        showQuickJumper
+        showTotal={(count) => `共 ${count} 条`}
+        prevIcon={<button className="ant-pagination-item-link" type="button" tabIndex={-1} aria-label="上一页"><Left size={12} aria-hidden="true" /></button>}
+        nextIcon={<button className="ant-pagination-item-link" type="button" tabIndex={-1} aria-label="下一页"><Right size={12} aria-hidden="true" /></button>}
+        jumpPrevIcon={
+          <a className="ant-pagination-item-link">
+            <span className="ant-pagination-item-container">
+              <DoubleLeft className="ant-pagination-item-link-icon" size={12} aria-hidden="true" />
+              <More className="ant-pagination-item-ellipsis" size={12} aria-hidden="true" />
+            </span>
+          </a>
+        }
+        jumpNextIcon={
+          <a className="ant-pagination-item-link">
+            <span className="ant-pagination-item-container">
+              <DoubleRight className="ant-pagination-item-link-icon" size={12} aria-hidden="true" />
+              <More className="ant-pagination-item-ellipsis" size={12} aria-hidden="true" />
+            </span>
+          </a>
+        }
+        onChange={onChange}
+      />
+    </div>
+  );
+}
+
 function AuthorizationViewWorkspace() {
   const [filters, setFilters] = useState({ app: "", target: "" });
   const [appliedFilters, setAppliedFilters] = useState(filters);
@@ -817,21 +857,15 @@ function AuthorizationViewWorkspace() {
           )}
         </div>
       </div>
-      <div className="prototype-table-pagination authview-pagination">
-        <Pagination
-          current={currentPage}
-          pageSize={pageSize}
-          total={filteredRows.length}
-          pageSizeOptions={[10, 20, 50]}
-          showSizeChanger={{ suffixIcon: <DownOutlined size={16} /> }}
-          showQuickJumper
-          showTotal={(total) => `共 ${total} 条`}
-          onChange={(page, nextPageSize) => {
-            setCurrentPage(page);
-            setPageSize(nextPageSize);
-          }}
-        />
-      </div>
+      <AccessTablePagination
+        current={currentPage}
+        pageSize={pageSize}
+        total={filteredRows.length}
+        onChange={(page, nextPageSize) => {
+          setCurrentPage(page);
+          setPageSize(nextPageSize);
+        }}
+      />
       <Modal
         open={Boolean(detailRecord)}
         width={760}
@@ -916,6 +950,8 @@ function AuditLogWorkspace({ logType }: { logType: AuditLogKey }) {
   const rows: AuditLogRow[] = logType === "log-base" ? baseDataLogRows : logType === "log-table" ? dataTableLogRows : authorizationLogRows;
   const [filters, setFilters] = useState({ user: "", action: "", target: "", app: "", dateRange: [] as string[] });
   const [appliedFilters, setAppliedFilters] = useState(filters);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [detailRecord, setDetailRecord] = useState<BaseDataLogRecord | null>(null);
   const tableScrollRef = useRef<HTMLDivElement>(null);
   const tableBodyRef = useRef<HTMLElement | null>(null);
@@ -937,6 +973,7 @@ function AuditLogWorkspace({ logType }: { logType: AuditLogKey }) {
     const appMatches = !("app" in row) || !appliedFilters.app || row.app === appliedFilters.app;
     return dateMatches && userMatches && actionMatches && targetMatches && appMatches;
   });
+  const pagedRows = filteredRows.slice((currentPage - 1) * pageSize, currentPage * pageSize);
   const hasAppliedFilters = Boolean(appliedFilters.user || appliedFilters.action || appliedFilters.target || appliedFilters.app || appliedFilters.dateRange.length);
 
   useLayoutEffect(() => {
@@ -978,7 +1015,7 @@ function AuditLogWorkspace({ logType }: { logType: AuditLogKey }) {
       observer.disconnect();
       if (tableBodyRef.current === tableBody) tableBodyRef.current = null;
     };
-  }, [filteredRows.length, tableBodyHeight]);
+  }, [pagedRows.length, currentPage, pageSize, tableBodyHeight]);
 
   const handleTableScrollbarPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
     const tableBody = tableBodyRef.current;
@@ -1068,13 +1105,19 @@ function AuditLogWorkspace({ logType }: { logType: AuditLogKey }) {
   const updateFilter = (key: "user" | "action" | "target" | "app", value?: string) => {
     setFilters((current) => ({ ...current, [key]: value || "" }));
   };
+  const goToPage = (page: number) => {
+    setCurrentPage(page);
+    tableBodyRef.current?.scrollTo({ top: 0 });
+  };
   const runSearch = () => {
     setAppliedFilters(filters);
+    goToPage(1);
   };
   const clearSearch = () => {
     const nextFilters = { user: "", action: "", target: "", app: "", dateRange: [] as string[] };
     setFilters(nextFilters);
     setAppliedFilters(nextFilters);
+    goToPage(1);
   };
   const openDetail = (record: BaseDataLogRecord) => {
     setDetailRecord(record);
@@ -1137,7 +1180,7 @@ function AuditLogWorkspace({ logType }: { logType: AuditLogKey }) {
       </div>
       <div className="prototype-table-container audit-log-table-container">
         <div ref={tableScrollRef} className="prototype-table-scroll audit-log-table-scroll">
-          <Table columns={columns} dataSource={filteredRows} pagination={false} rowKey="key" rowHoverable={false} scroll={{ x: logType === "log-base" ? 1112 : 1060, y: tableBodyHeight }} tableLayout="fixed" locale={{ emptyText: "暂无匹配的日志记录" }} />
+          <Table columns={columns} dataSource={pagedRows} pagination={false} rowKey="key" rowHoverable={false} scroll={{ x: logType === "log-base" ? 1112 : 1060, y: tableBodyHeight }} tableLayout="fixed" locale={{ emptyText: "暂无匹配的日志记录" }} />
           {tableScrollbar.thumbHeight > 0 && (
             <div className="prototype-floating-scrollbar" style={{ top: tableHeaderHeight + 4, height: tableScrollbar.trackHeight }} aria-hidden="true">
               <div className="prototype-floating-scrollbar-thumb" style={{ height: tableScrollbar.thumbHeight, transform: `translateY(${tableScrollbar.thumbOffset}px)` }} onPointerDown={handleTableScrollbarPointerDown} />
@@ -1145,6 +1188,15 @@ function AuditLogWorkspace({ logType }: { logType: AuditLogKey }) {
           )}
         </div>
       </div>
+      <AccessTablePagination
+        current={currentPage}
+        pageSize={pageSize}
+        total={filteredRows.length}
+        onChange={(page, nextPageSize) => {
+          goToPage(page);
+          setPageSize(nextPageSize);
+        }}
+      />
       <Modal open={Boolean(detailRecord)} width={800} centered className="audit-detail-modal access-register-modal" title="操作详情" closeIcon={<CloseOutlined size={20} />} footer={null} onCancel={() => setDetailRecord(null)}>
         {detailRecord && <div className="access-register-form-viewport">
           <div ref={auditDetailScrollRef} className="access-register-form-scroll audit-detail-scroll">
