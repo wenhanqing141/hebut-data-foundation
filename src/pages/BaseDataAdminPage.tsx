@@ -26,9 +26,10 @@ import {
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { OverflowTooltip } from "../components/OverflowTooltip";
+import { CreateBaseTableModal } from "../components/CreateBaseTableModal";
 import { BaseDataNavigationMenu } from "../components/BaseDataNavigationMenu";
 import type { BaseDataNavigationMenuNode } from "../components/BaseDataNavigationMenu";
-import { baseDataNavigation, baseDataNavigationDefaultOpenKeys } from "../data/baseDataNavigation";
+import { baseDataNavigation, baseDataNavigationDefaultOpenKeys, getBaseDataNavigationTableNodes } from "../data/baseDataNavigation";
 import { AppShell } from "../layouts/AppShell";
 
 const modalCloseIcon = <CloseOutlined size={20} />;
@@ -536,6 +537,7 @@ export function BaseDataAdminPage({ frontend = false }: { frontend?: boolean } =
   const [enableModalOpen, setEnableModalOpen] = useState(false);
   const [disableModalOpen, setDisableModalOpen] = useState(false);
   const [tableDeleted, setTableDeleted] = useState(false);
+  const [createBaseTableOpen, setCreateBaseTableOpen] = useState(false);
   const [deleteFormOpen, setDeleteFormOpen] = useState(false);
   const [deleteFormName, setDeleteFormName] = useState("");
   const [deleteFormNameError, setDeleteFormNameError] = useState(false);
@@ -924,7 +926,7 @@ export function BaseDataAdminPage({ frontend = false }: { frontend?: boolean } =
           {tableDeleted ? (
             <div className="empty-workspace">
               <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={<><Typography.Title level={4} className="empty-workspace-title">暂无基础表</Typography.Title><Typography.Paragraph type="secondary">请在左侧分类下创建基础表<br />创建后即可在此查看和管理数据</Typography.Paragraph></>}>
-                <Button type="primary" icon={<PlusOutlined />} onClick={handleCreateBaseTable}>创建基础表</Button>
+                <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreateBaseTableOpen(true)}>创建基础表</Button>
               </Empty>
             </div>
           ) : (
@@ -963,6 +965,12 @@ export function BaseDataAdminPage({ frontend = false }: { frontend?: boolean } =
           )}
         </Card>
       </div>
+      <CreateBaseTableModal
+        open={createBaseTableOpen}
+        baseTables={getBaseDataNavigationTableNodes(navigationNodes).filter((table) => table.key !== selectedNavKey)}
+        onCancel={() => setCreateBaseTableOpen(false)}
+        onCreate={handleCreateBaseTable}
+      />
       <Modal
         open={enableModalOpen}
         width={560}

@@ -154,6 +154,33 @@ body { color: var(--color-text); background: var(--color-page-bg); font-family: 
 .ant-modal .ant-modal-close .i-icon > svg { display: block; }
 /* Apply this semantic class to explanatory copy immediately below a modal title. */
 .modal-title-hint.ant-typography { color: var(--color-modal-title-hint); }
+.base-table-creation-methods { display: flex; flex-direction: column; gap: 12px; }
+.base-table-creation-card.ant-btn { justify-content: flex-start; height: 90px; padding: 16px; gap: 20px; border: 1px solid var(--color-border-subtle); border-radius: var(--radius-md); background: var(--color-surface); box-shadow: none; color: var(--color-text); text-align: left; }
+.base-table-creation-card.ant-btn:not(:disabled):not(.ant-btn-disabled):hover { border-color: var(--color-brand); background: var(--color-brand-light-hover); color: var(--color-brand); }
+.base-table-creation-card.ant-btn:focus-visible { outline: 2px solid var(--color-brand); outline-offset: 3px; }
+.base-table-creation-icon { display: inline-flex; width: 56px; height: 56px; flex: 0 0 56px; align-items: center; justify-content: center; border: 0; border-radius: var(--radius-lg); background: linear-gradient(155deg, #2765ff 15%, #4b86ff 56%, #a5d6ff 100%); box-shadow: none; }
+.base-table-creation-icon .i-icon { display: inline-flex; }
+.base-table-creation-label { font-size: 16px; font-weight: 500; }
+.existing-application-search { margin-bottom: 16px; }
+.existing-application-search .association-search-input { width: 100%; }
+.existing-application-picker { overflow: hidden; border: 1px solid var(--color-border-subtle); border-radius: var(--radius-md); }
+.existing-application-tabs .ant-tabs-content-holder { display: none; }
+.existing-application-list-shell { position: relative; height: 336px; }
+.existing-application-list { height: 100%; margin: 0; padding: 0; overflow-x: hidden; overflow-y: auto; list-style: none; scrollbar-width: none; }
+.existing-application-list::-webkit-scrollbar { display: none; width: 0; height: 0; }
+.existing-application-list-shell .role-floating-scrollbar-thumb { touch-action: none; }
+.existing-application-option.ant-btn { display: flex; height: 44px; justify-content: space-between; padding: 10px 16px; gap: 12px; border-radius: 0; color: var(--color-text-secondary); text-align: left; }
+/* Ant Design reapplies its border on hover/active; keep the box identical in every pointer state. */
+.existing-application-option.ant-btn,
+.existing-application-option.ant-btn:not(:disabled):not(.ant-btn-disabled):hover,
+.existing-application-option.ant-btn:not(:disabled):not(.ant-btn-disabled):active { border: 0 solid transparent; box-shadow: none; transition: background-color 0.2s ease; }
+.existing-application-option.ant-btn:not(.is-selected):not(:disabled):not(.ant-btn-disabled):hover { background: var(--color-surface-hover); color: var(--color-text-secondary); }
+.existing-application-option.ant-btn.is-selected,
+.existing-application-option.ant-btn.is-selected:not(:disabled):not(.ant-btn-disabled):hover { background: var(--color-brand-light-hover); color: var(--color-brand); }
+.existing-application-name { display: block; min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.existing-application-check { display: inline-flex; width: 16px; flex: 0 0 16px; align-items: center; justify-content: center; }
+.existing-application-empty { display: grid; height: 100%; place-items: center; }
+.existing-application-modal .ant-modal-footer .ant-btn { min-width: 88px; }
 .destructive-confirm-modal .modal-title-hint.ant-typography { color: var(--color-text); }
 .delete-form-confirm-content { display: flex; flex-direction: column; gap: 8px; }
 .delete-form-confirm-content .modal-title-hint.ant-typography { margin-bottom: 0; }
