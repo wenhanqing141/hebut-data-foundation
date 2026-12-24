@@ -1,22 +1,34 @@
-import { Button, Card, Checkbox, DatePicker, Descriptions, Empty, Flex, Form, Input, message, Modal, Pagination, Popconfirm, Radio, Select, Space, Tabs, Table, Tag, Tooltip, Typography } from "antd";
-import zhCN from "antd/locale/zh_CN";
-import { AllApplication, ApiApp, Clear as ClearOutlined, Close as CloseOutlined, DataSheet, DatabaseTime, Delete as DeleteOutlined, DoubleLeft, DoubleRight, Down as DownOutlined, FileCode, Left, More, Notes, Plus as PlusOutlined, Permissions, PreviewOpen, Right, Search as SearchOutlined, Time, User } from "@icon-park/react";
-import { useLayoutEffect, useRef, useState } from "react";
+import { Button, Card, Checkbox, Descriptions, Empty, Flex, Form, Input, message, Modal, Pagination, Popconfirm, Radio, Select, Space, Tabs, Table, Tag, Tooltip, Typography } from "antd";
+import type { TableColumnsType } from "antd";
+import { AllApplication, Api, ApiApp, Clear as ClearOutlined, Close as CloseOutlined, DataSheet, DatabaseTime, Delete as DeleteOutlined, Down as DownOutlined, FileCode, Notes, Plus as PlusOutlined, Permissions, PreviewOpen, Search as SearchOutlined, Time, User } from "@icon-park/react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
+import { AccessTablePagination } from "../components/AccessTablePagination";
+import { AuditDetailList, AuditDetailModal, AuditDetailSummary } from "../components/AuditDetailModal";
+import { AuditLogFilters, useAuditSearch } from "../components/AuditLogFilters";
+import { AuditLogTable, logMetadata, logText, resultTag } from "../components/AuditLogTable";
 import { OverflowTooltip } from "../components/OverflowTooltip";
 import { BaseDataNavigationMenu } from "../components/BaseDataNavigationMenu";
 import type { BaseDataNavigationMenuNode } from "../components/BaseDataNavigationMenu";
 import { baseDataNavigation, baseDataNavigationDefaultOpenKeys, getBaseDataNavigationTableNodes } from "../data/baseDataNavigation";
-import { FixedCalendar } from "../components/FixedCalendar";
+import { authorizationLogRows, dataTableLogRows, type AuthorizationLogRecord, type DataTableLogRecord, type LogResult } from "../data/auditLogs";
 import { AppShell } from "../layouts/AppShell";
+import { ApiCallLogWorkspace } from "./ApiCallLogWorkspace";
 
-type AccessKey = "apps" | "authview" | "log-base" | "log-table" | "log-auth";
+type AccessKey = "apps" | "authview" | "log-base" | "log-table" | "log-auth" | "log-api";
 
-const accessKeys: AccessKey[] = ["apps", "authview", "log-base", "log-table", "log-auth"];
+const accessKeys: AccessKey[] = ["apps", "authview", "log-base", "log-table", "log-auth", "log-api"];
 
 const menuItems = [
   { type: "group" as const, label: "应用管理", children: [{ key: "apps", icon: <ApiApp size={16} />, label: "注册与授权" }, { key: "authview", icon: <PreviewOpen size={16} />, label: "授权视图" }] },
-  { type: "group" as const, label: "日志管理", children: [{ key: "log-base", icon: <DatabaseTime size={16} />, label: "基础数据日志" }, { key: "log-table", icon: <DataSheet size={16} />, label: "数据表日志" }, { key: "log-auth", icon: <Permissions size={16} />, label: "授权日志" }] },
+  {
+    type: "group" as const, label: "日志管理", children: [
+      { key: "log-base", icon: <DatabaseTime size={16} />, label: "基础数据操作" },
+      { key: "log-table", icon: <DataSheet size={16} />, label: "基础表变更" },
+      { key: "log-auth", icon: <Permissions size={16} />, label: "授权记录" },
+      { key: "log-api", icon: <Api size={16} />, label: "第三方接口调用" },
+    ],
+  },
 ];
 
 type AuthorizationGrantType = "basedata" | "public" | "other";
@@ -63,7 +75,6 @@ const authorizationViewRows: AuthorizationViewRow[] = [
   { key: "dormitory-notice", app: "宿舍管理", type: "public", target: "发送通知", content: ["企业微信", "钉钉"], updated: "2026-06-16 15:40" },
 ];
 
-type LogResult = "成功" | "失败";
 type BaseDataLogRecord = {
   key: string;
   time: string;
@@ -77,28 +88,6 @@ type BaseDataLogRecord = {
   result: LogResult;
   records: { id: string; name: string; logs: { time: string; action: string; user: string; detail: string }[] }[];
 };
-type DataTableLogRecord = {
-  key: string;
-  time: string;
-  user: string;
-  action: "新增字段" | "修改配置" | "删除字段" | "新增索引" | "删除索引";
-  target: string;
-  detail: string;
-  ip: string;
-  result: LogResult;
-};
-type AuthorizationLogRecord = {
-  key: string;
-  time: string;
-  user: string;
-  action: "应用注册" | "数据权限" | "公共服务" | "取消授权";
-  app: string;
-  target: string;
-  detail: string;
-  ip: string;
-  result: LogResult;
-};
-
 const baseDataLogRows: BaseDataLogRecord[] = [
   { key: "base-01", time: "2026-06-24 09:12:33", user: "张伟", action: "查询", path: "接口", target: "用户信息表", detail: "查询列表，条件：部门=当前用户部门及下级", affectedCount: 18, ip: "10.12.33.45", result: "成功", records: [] },
   { key: "base-02", time: "2026-06-24 09:18:07", user: "李娜", action: "新增", path: "内部触发器", target: "用户信息表", detail: "新增记录 3 条", affectedCount: 3, ip: "10.12.33.71", result: "成功", records: [{ id: "100234", name: "张三（教务处 / 教师）", logs: [{ time: "2026-06-24 09:18:07", action: "新增", user: "李娜", detail: "新增用户“张三”" }, { time: "2026-06-24 11:02:14", action: "修改", user: "张伟", detail: "修改岗位：讲师 → 副教授" }] }, { id: "100235", name: "李四（财务处 / 会计）", logs: [{ time: "2026-06-24 09:18:07", action: "新增", user: "李娜", detail: "新增用户“李四”" }] }, { id: "100236", name: "王五（人事处 / 干事）", logs: [{ time: "2026-06-24 09:18:07", action: "新增", user: "李娜", detail: "新增用户“王五”" }] }] },
@@ -110,32 +99,6 @@ const baseDataLogRows: BaseDataLogRecord[] = [
   { key: "base-08", time: "2026-06-24 10:14:11", user: "吴静", action: "新增", path: "选择数据", target: "客户地址表", detail: "新增记录 3 条", affectedCount: 3, ip: "10.12.36.44", result: "成功", records: [{ id: "200331", name: "石家庄市裕华区XX路1号", logs: [{ time: "2026-06-24 10:14:11", action: "新增", user: "吴静", detail: "新增客户地址" }] }, { id: "200332", name: "石家庄市长安区XX街2号", logs: [{ time: "2026-06-24 10:14:11", action: "新增", user: "吴静", detail: "新增客户地址" }] }, { id: "200333", name: "石家庄市桥西区XX巷3号", logs: [{ time: "2026-06-24 10:14:11", action: "新增", user: "吴静", detail: "新增客户地址" }] }] },
   { key: "base-09", time: "2026-06-24 10:21:26", user: "郑凯", action: "删除", path: "数据联动", target: "仓库表", detail: "删除记录 1 条", affectedCount: 1, ip: "10.12.37.02", result: "成功", records: [{ id: "500034", name: "南区临时仓", logs: [{ time: "2026-06-24 10:21:26", action: "删除", user: "郑凯", detail: "删除仓库“南区临时仓”" }] }] },
   { key: "base-10", time: "2026-06-24 10:33:49", user: "孙丽", action: "查询", path: "关联其他表单", target: "岗位表", detail: "查询列表", affectedCount: 12, ip: "10.12.37.19", result: "成功", records: [] },
-];
-
-const dataTableLogRows: DataTableLogRecord[] = [
-  { key: "table-01", time: "2026-06-24 09:15:07", user: "李娜", action: "新增字段", target: "用户信息表", detail: "新增字段“手机号”(varchar(20))，标记为敏感字段", ip: "10.12.33.71", result: "成功" },
-  { key: "table-02", time: "2026-06-24 09:22:19", user: "赵敏", action: "修改配置", target: "客户表", detail: "修改“客户等级”字段：单选 → 下拉框，选项：A/B/C 级", ip: "10.12.34.28", result: "成功" },
-  { key: "table-03", time: "2026-06-24 09:31:55", user: "陈杰", action: "删除字段", target: "供应商表", detail: "删除字段“备用电话”(varchar(20))，该字段下已有 12 条数据", ip: "10.12.35.06", result: "成功" },
-  { key: "table-04", time: "2026-06-24 09:44:02", user: "刘洋", action: "新增索引", target: "物料表", detail: "新增唯一索引 idx_mat_code（物料编码）", ip: "10.12.35.33", result: "成功" },
-  { key: "table-05", time: "2026-06-24 09:52:38", user: "周涛", action: "修改配置", target: "组织部门表", detail: "修改“部门名称”字段必填属性：否 → 是（已有 3 条记录该字段为空）", ip: "10.12.36.17", result: "失败" },
-  { key: "table-06", time: "2026-06-24 10:03:11", user: "吴静", action: "新增字段", target: "客户表", detail: "新增字段“跟进人”(varchar(50))", ip: "10.12.36.44", result: "成功" },
-  { key: "table-07", time: "2026-06-24 10:14:26", user: "郑凯", action: "删除索引", target: "仓库表", detail: "删除索引 idx_wh_code", ip: "10.12.37.02", result: "成功" },
-  { key: "table-08", time: "2026-06-24 10:21:49", user: "孙丽", action: "新增字段", target: "用户信息表", detail: "新增字段“紧急联系人”(varchar(50))", ip: "10.12.37.19", result: "成功" },
-  { key: "table-09", time: "2026-06-24 10:33:05", user: "张伟", action: "修改配置", target: "岗位表", detail: "修改“职级”字段枚举值：新增 P6 / P7 两档", ip: "10.12.33.45", result: "成功" },
-  { key: "table-10", time: "2026-06-24 10:41:58", user: "李娜", action: "删除字段", target: "客户地址表", detail: "删除字段“邮编”(varchar(10))，该字段下已有 0 条数据", ip: "10.12.33.71", result: "成功" },
-];
-
-const authorizationLogRows: AuthorizationLogRecord[] = [
-  { key: "auth-01", time: "2026-06-24 09:31:55", user: "陈杰", action: "数据权限", app: "教务系统", target: "学生基本信息", detail: "授权查询权限，数据范围：本部门", ip: "10.12.35.06", result: "成功" },
-  { key: "auth-02", time: "2026-06-24 09:44:02", user: "刘洋", action: "应用注册", app: "财务缴费", target: "新应用", detail: "注册新应用“财务缴费”", ip: "10.12.35.33", result: "成功" },
-  { key: "auth-03", time: "2026-06-24 10:03:11", user: "吴静", action: "数据权限", app: "人事系统", target: "教职工基本信息", detail: "修改“教师基本信息”可见性", ip: "10.12.36.44", result: "成功" },
-  { key: "auth-04", time: "2026-06-24 10:14:26", user: "郑凯", action: "取消授权", app: "资产设备", target: "固定资产台账表", detail: "取消删除权限", ip: "10.12.37.02", result: "成功" },
-  { key: "auth-05", time: "2026-06-24 10:33:05", user: "张伟", action: "数据权限", app: "人事系统", target: "用户信息表", detail: "新增角色“人事处”并配置数据范围", ip: "10.12.33.45", result: "成功" },
-  { key: "auth-06", time: "2026-06-24 10:41:58", user: "李娜", action: "取消授权", app: "日程", target: "关联业务表", detail: "解除关联业务表 2 张", ip: "10.12.33.71", result: "成功" },
-  { key: "auth-07", time: "2026-06-24 10:52:14", user: "王强", action: "应用注册", app: "图书馆", target: "新应用", detail: "注册新应用“图书馆”", ip: "10.12.34.12", result: "失败" },
-  { key: "auth-08", time: "2026-06-24 11:02:37", user: "赵敏", action: "公共服务", app: "校园卡", target: "发送通知", detail: "授权短信渠道", ip: "10.12.34.28", result: "成功" },
-  { key: "auth-09", time: "2026-06-24 11:15:23", user: "陈杰", action: "公共服务", app: "宿舍管理", target: "发送通知", detail: "授权短信渠道", ip: "10.12.35.06", result: "成功" },
-  { key: "auth-10", time: "2026-06-24 11:28:41", user: "刘洋", action: "数据权限", app: "财务缴费", target: "客户表", detail: "授权查询权限，数据范围：全部", ip: "10.12.35.33", result: "成功" },
 ];
 
 const generatedLogUsers = ["张伟", "李娜", "王强", "赵敏", "陈杰", "刘洋", "周涛", "吴静", "郑凯", "孙丽"];
@@ -171,47 +134,6 @@ baseDataLogRows.push(...Array.from({ length: 50 }, (_, index) => {
     ip: `10.12.${40 + (index % 10)}.${100 + index}`,
     result,
     records: [],
-  };
-}));
-
-const generatedTableActions: DataTableLogRecord["action"][] = ["新增字段", "修改配置", "删除字段", "新增索引", "删除索引"];
-const generatedTableTargets = ["用户信息表", "客户表", "供应商表", "物料表", "组织部门表"];
-dataTableLogRows.push(...Array.from({ length: 50 }, (_, index) => {
-  const serial = String(index + 11).padStart(3, "0");
-  const action = generatedTableActions[index % generatedTableActions.length];
-  const target = generatedTableTargets[index % generatedTableTargets.length];
-  const result: LogResult = index % 19 === 0 ? "失败" : "成功";
-  return {
-    key: `table-generated-${serial}`,
-    time: generatedLogTime(index),
-    user: generatedLogUsers[(index + 2) % generatedLogUsers.length],
-    action,
-    target,
-    detail: `${action}：${target}（示例变更 ${serial}）`,
-    ip: `10.13.${40 + (index % 10)}.${100 + index}`,
-    result,
-  };
-}));
-
-const generatedAuthorizationActions: AuthorizationLogRecord["action"][] = ["应用注册", "数据权限", "公共服务", "取消授权"];
-const generatedAuthorizationApps = ["教务系统", "财务缴费", "人事系统", "校园卡", "图书馆"];
-const generatedAuthorizationTargets = ["用户信息表", "客户表", "发送通知", "新应用", "关联业务表"];
-authorizationLogRows.push(...Array.from({ length: 50 }, (_, index) => {
-  const serial = String(index + 11).padStart(3, "0");
-  const action = generatedAuthorizationActions[index % generatedAuthorizationActions.length];
-  const app = generatedAuthorizationApps[index % generatedAuthorizationApps.length];
-  const target = generatedAuthorizationTargets[index % generatedAuthorizationTargets.length];
-  const result: LogResult = index % 23 === 0 ? "失败" : "成功";
-  return {
-    key: `auth-generated-${serial}`,
-    time: generatedLogTime(index),
-    user: generatedLogUsers[(index + 4) % generatedLogUsers.length],
-    action,
-    app,
-    target,
-    detail: `${action}：${app}${target}（示例日志 ${serial}）`,
-    ip: `10.14.${40 + (index % 10)}.${100 + index}`,
-    result,
   };
 }));
 
@@ -570,46 +492,6 @@ const associationRows: Record<AssociationType, AssociationRow[]> = {
   ],
 };
 
-function AccessTablePagination({ current, pageSize, total, onChange }: {
-  current: number;
-  pageSize: number;
-  total: number;
-  onChange: (page: number, pageSize: number) => void;
-}) {
-  return (
-    <div className="prototype-table-pagination access-table-pagination">
-      <Pagination
-        current={current}
-        pageSize={pageSize}
-        total={total}
-        pageSizeOptions={[10, 20, 50]}
-        showSizeChanger={{ suffixIcon: <DownOutlined size={16} /> }}
-        showQuickJumper
-        showTotal={(count) => `共 ${count} 条`}
-        prevIcon={<button className="ant-pagination-item-link" type="button" tabIndex={-1} aria-label="上一页"><Left size={12} aria-hidden="true" /></button>}
-        nextIcon={<button className="ant-pagination-item-link" type="button" tabIndex={-1} aria-label="下一页"><Right size={12} aria-hidden="true" /></button>}
-        jumpPrevIcon={
-          <a className="ant-pagination-item-link">
-            <span className="ant-pagination-item-container">
-              <DoubleLeft className="ant-pagination-item-link-icon" size={12} aria-hidden="true" />
-              <More className="ant-pagination-item-ellipsis" size={12} aria-hidden="true" />
-            </span>
-          </a>
-        }
-        jumpNextIcon={
-          <a className="ant-pagination-item-link">
-            <span className="ant-pagination-item-container">
-              <DoubleRight className="ant-pagination-item-link-icon" size={12} aria-hidden="true" />
-              <More className="ant-pagination-item-ellipsis" size={12} aria-hidden="true" />
-            </span>
-          </a>
-        }
-        onChange={onChange}
-      />
-    </div>
-  );
-}
-
 function AuthorizationViewWorkspace() {
   const [filters, setFilters] = useState({ app: "", target: "" });
   const [appliedFilters, setAppliedFilters] = useState(filters);
@@ -945,290 +827,121 @@ function AuthorizationViewWorkspace() {
 type AuditLogRow = BaseDataLogRecord | DataTableLogRecord | AuthorizationLogRecord;
 type AuditLogKey = Extract<AccessKey, "log-base" | "log-table" | "log-auth">;
 
+const actionClasses: Record<AuditLogRow["action"], string> = {
+  查询: "is-read", 新增: "is-create", 修改: "is-update", 删除: "is-delete",
+  应用注册: "is-create", 关联业务表: "is-update", 授权: "is-read", 基础数据中心授权: "is-service",
+};
+
 function AuditLogWorkspace({ logType }: { logType: AuditLogKey }) {
   const navigate = useNavigate();
   const rows: AuditLogRow[] = logType === "log-base" ? baseDataLogRows : logType === "log-table" ? dataTableLogRows : authorizationLogRows;
-  const [filters, setFilters] = useState({ user: "", action: "", target: "", app: "", dateRange: [] as string[] });
-  const [appliedFilters, setAppliedFilters] = useState(filters);
-  const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
+  const { filterProps, appliedFilters, pagination } = useAuditSearch({
+    user: "", action: "", target: "", app: "",
+  });
   const [detailRecord, setDetailRecord] = useState<BaseDataLogRecord | null>(null);
-  const tableScrollRef = useRef<HTMLDivElement>(null);
-  const tableBodyRef = useRef<HTMLElement | null>(null);
-  const [tableHeaderHeight, setTableHeaderHeight] = useState(50);
-  const [tableBodyHeight, setTableBodyHeight] = useState(360);
-  const [tableScrollbar, setTableScrollbar] = useState({ trackHeight: 0, thumbHeight: 0, thumbOffset: 0 });
-  const auditDetailScrollRef = useRef<HTMLDivElement>(null);
-  const [auditDetailScrollbar, setAuditDetailScrollbar] = useState({ trackHeight: 0, thumbHeight: 0, thumbOffset: 0 });
-
   const actionOptions = Array.from(new Set(rows.map((row) => row.action))).map((value) => ({ value, label: value }));
   const targetOptions = Array.from(new Set(rows.map((row) => row.target))).map((value) => ({ value, label: value }));
-  const appOptions = logType === "log-auth" ? Array.from(new Set(authorizationLogRows.map((row) => row.app))).map((value) => ({ value, label: value })) : [];
-  const filteredRows = rows.filter((row) => {
+  const appOptions = logType === "log-auth" ? Array.from(new Set(authorizationLogRows.flatMap((row) => row.recipients))).map((value) => ({ value, label: value })) : [];
+  const filteredRows = useMemo(() => rows.filter((row) => {
     const date = row.time.slice(0, 10);
-    const dateMatches = !appliedFilters.dateRange.length || (date >= appliedFilters.dateRange[0] && date <= appliedFilters.dateRange[1]);
+    const dateMatches = (!appliedFilters.from || date >= appliedFilters.from) && (!appliedFilters.to || date <= appliedFilters.to);
     const userMatches = !appliedFilters.user || row.user.includes(appliedFilters.user.trim());
     const actionMatches = !appliedFilters.action || row.action === appliedFilters.action;
     const targetMatches = !appliedFilters.target || row.target === appliedFilters.target;
-    const appMatches = !("app" in row) || !appliedFilters.app || row.app === appliedFilters.app;
+    const appMatches = !("recipients" in row) || !appliedFilters.app || row.recipients.includes(appliedFilters.app);
     return dateMatches && userMatches && actionMatches && targetMatches && appMatches;
-  });
-  const pagedRows = filteredRows.slice((currentPage - 1) * pageSize, currentPage * pageSize);
-  const hasAppliedFilters = Boolean(appliedFilters.user || appliedFilters.action || appliedFilters.target || appliedFilters.app || appliedFilters.dateRange.length);
+  }), [appliedFilters, rows]);
 
-  useLayoutEffect(() => {
-    const container = tableScrollRef.current;
-    const tableBody = container?.querySelector<HTMLElement>(".ant-table-body");
-    if (!container || !tableBody) return;
-    tableBodyRef.current = tableBody;
-
-    const updateDimensions = () => {
-      const headerHeight = container.querySelector<HTMLElement>(".ant-table-thead")?.getBoundingClientRect().height || 50;
-      setTableHeaderHeight(headerHeight);
-      setTableBodyHeight(Math.max(160, Math.floor(container.clientHeight - headerHeight)));
-    };
-    const updateScrollbar = () => {
-      const trackHeight = Math.max(0, tableBody.clientHeight - 8);
-      const scrollableHeight = tableBody.scrollHeight - tableBody.clientHeight;
-      if (trackHeight <= 0 || scrollableHeight <= 1) {
-        setTableScrollbar({ trackHeight, thumbHeight: 0, thumbOffset: 0 });
-        return;
-      }
-      const thumbHeight = Math.max(24, trackHeight * tableBody.clientHeight / tableBody.scrollHeight);
-      setTableScrollbar({
-        trackHeight,
-        thumbHeight,
-        thumbOffset: (trackHeight - thumbHeight) * tableBody.scrollTop / scrollableHeight,
-      });
-    };
-
-    updateDimensions();
-    updateScrollbar();
-    tableBody.addEventListener("scroll", updateScrollbar, { passive: true });
-    const observer = new ResizeObserver(() => {
-      updateDimensions();
-      updateScrollbar();
-    });
-    observer.observe(container);
-    return () => {
-      tableBody.removeEventListener("scroll", updateScrollbar);
-      observer.disconnect();
-      if (tableBodyRef.current === tableBody) tableBodyRef.current = null;
-    };
-  }, [pagedRows.length, currentPage, pageSize, tableBodyHeight]);
-
-  const handleTableScrollbarPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
-    const tableBody = tableBodyRef.current;
-    const maxThumbOffset = tableScrollbar.trackHeight - tableScrollbar.thumbHeight;
-    const scrollableHeight = tableBody ? tableBody.scrollHeight - tableBody.clientHeight : 0;
-    if (!tableBody || maxThumbOffset <= 0 || scrollableHeight <= 0) return;
-
-    event.preventDefault();
-    const startY = event.clientY;
-    const startScrollTop = tableBody.scrollTop;
-    const handlePointerMove = (moveEvent: PointerEvent) => {
-      tableBody.scrollTop = startScrollTop + ((moveEvent.clientY - startY) / maxThumbOffset) * scrollableHeight;
-    };
-    const handlePointerUp = () => {
-      window.removeEventListener("pointermove", handlePointerMove);
-      window.removeEventListener("pointerup", handlePointerUp);
-    };
-    window.addEventListener("pointermove", handlePointerMove);
-    window.addEventListener("pointerup", handlePointerUp, { once: true });
-  };
-
-  useLayoutEffect(() => {
-    if (!detailRecord) return;
-
-    let frameId = 0;
-    let cleanup: (() => void) | undefined;
-    const setupScrollbar = () => {
-      const container = auditDetailScrollRef.current;
-      if (!container) {
-        frameId = window.requestAnimationFrame(setupScrollbar);
-        return;
-      }
-
-      const updateScrollbar = () => {
-        const trackHeight = Math.max(0, container.clientHeight - 8);
-        const scrollableHeight = container.scrollHeight - container.clientHeight;
-        if (trackHeight <= 0 || scrollableHeight <= 1) {
-          setAuditDetailScrollbar({ trackHeight, thumbHeight: 0, thumbOffset: 0 });
-          return;
-        }
-        const thumbHeight = Math.max(24, trackHeight * container.clientHeight / container.scrollHeight);
-        setAuditDetailScrollbar({
-          trackHeight,
-          thumbHeight,
-          thumbOffset: (trackHeight - thumbHeight) * container.scrollTop / scrollableHeight,
-        });
-      };
-
-      updateScrollbar();
-      container.addEventListener("scroll", updateScrollbar, { passive: true });
-      const observer = new ResizeObserver(updateScrollbar);
-      observer.observe(container);
-      if (container.firstElementChild instanceof HTMLElement) observer.observe(container.firstElementChild);
-      cleanup = () => {
-        container.removeEventListener("scroll", updateScrollbar);
-        observer.disconnect();
-      };
-    };
-
-    setupScrollbar();
-    return () => {
-      window.cancelAnimationFrame(frameId);
-      cleanup?.();
-    };
-  }, [detailRecord]);
-
-  const handleAuditDetailScrollbarPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
-    const container = auditDetailScrollRef.current;
-    const maxThumbOffset = auditDetailScrollbar.trackHeight - auditDetailScrollbar.thumbHeight;
-    const scrollableHeight = container ? container.scrollHeight - container.clientHeight : 0;
-    if (!container || maxThumbOffset <= 0 || scrollableHeight <= 0) return;
-
-    event.preventDefault();
-    const startY = event.clientY;
-    const startScrollTop = container.scrollTop;
-    const handlePointerMove = (moveEvent: PointerEvent) => {
-      container.scrollTop = startScrollTop + ((moveEvent.clientY - startY) / maxThumbOffset) * scrollableHeight;
-    };
-    const handlePointerUp = () => {
-      window.removeEventListener("pointermove", handlePointerMove);
-      window.removeEventListener("pointerup", handlePointerUp);
-    };
-    window.addEventListener("pointermove", handlePointerMove);
-    window.addEventListener("pointerup", handlePointerUp, { once: true });
-  };
-
-  const updateFilter = (key: "user" | "action" | "target" | "app", value?: string) => {
-    setFilters((current) => ({ ...current, [key]: value || "" }));
-  };
-  const goToPage = (page: number) => {
-    setCurrentPage(page);
-    tableBodyRef.current?.scrollTo({ top: 0 });
-  };
-  const runSearch = () => {
-    setAppliedFilters(filters);
-    goToPage(1);
-  };
-  const clearSearch = () => {
-    const nextFilters = { user: "", action: "", target: "", app: "", dateRange: [] as string[] };
-    setFilters(nextFilters);
-    setAppliedFilters(nextFilters);
-    goToPage(1);
-  };
-  const openDetail = (record: BaseDataLogRecord) => {
-    setDetailRecord(record);
-  };
   const viewRecordLogs = (recordId: string) => {
     setDetailRecord(null);
     navigate(`/access/log-base?recordId=${encodeURIComponent(recordId)}`);
   };
-  const actionClass = (action: string) => {
-    if (action === "数据权限") return "is-read";
-    if (action === "应用注册") return "is-create";
-    if (action === "取消授权") return "is-delete";
-    if (action === "公共服务") return "is-update";
-    if (action === "新增" || action.startsWith("新增")) return "is-create";
-    if (action === "删除" || action.startsWith("删除")) return "is-delete";
-    if (action === "修改" || action.startsWith("修改")) return "is-update";
-    if (action === "查询") return "is-read";
-    return "is-service";
-  };
-  const operationTag = (action: string) => <Tag className={`audit-operation-tag ${actionClass(action)}`}>{action}</Tag>;
-  const resultTag = (result: LogResult) => <Tag className={`audit-result-tag ${result === "成功" ? "is-success" : "is-failed"}`}>{result}</Tag>;
-  const operationSummary = (record: BaseDataLogRecord) => `${record.action} ${record.affectedCount} 条数据`;
-  const commonColumns = [
-    { title: "操作时间", dataIndex: "time", key: "time", width: 160, render: (value: string) => <Typography.Text className="audit-time-text">{value}</Typography.Text> },
-    { title: "操作人", dataIndex: "user", key: "user", width: 90, render: (value: string) => <OverflowTooltip title={value} className="prototype-table-cell-text">{value}</OverflowTooltip> },
-    { title: "操作类型", dataIndex: "action", key: "action", width: 112, render: (value: string) => operationTag(value) },
+  const detailCellClass = logType === "log-auth" ? "audit-authorization-text" : undefined;
+  const columns: TableColumnsType<AuditLogRow> = [
+    { title: "操作时间", dataIndex: "time", width: "clamp(156px, 17cqw, 194px)", render: logMetadata },
+    { title: "操作人", dataIndex: "user", width: "clamp(62px, 7cqw, 86px)", render: logText },
+    {
+      title: logType === "log-table" ? "事件类型" : "操作类型", dataIndex: "action",
+      width: logType === "log-auth" ? "clamp(136px, 14cqw, 166px)" : "clamp(80px, 9cqw, 104px)",
+      render: (action: AuditLogRow["action"]) => <Tag className={`audit-operation-tag ${actionClasses[action]}`}>{action}</Tag>,
+    },
   ];
-  const columns = logType === "log-base"
-    ? [...commonColumns, { title: "操作途径", dataIndex: "path", key: "path", width: 132, render: (value: string) => <OverflowTooltip title={value} className="prototype-table-cell-text">{value}</OverflowTooltip> }, { title: "操作对象", dataIndex: "target", key: "target", width: 136, render: (value: string) => <OverflowTooltip title={value} className="prototype-table-cell-text">{value}</OverflowTooltip> }, { title: "操作详情", key: "detail", width: 168, render: (_value: unknown, record: AuditLogRow) => <OverflowTooltip title={operationSummary(record as BaseDataLogRecord)} className="prototype-table-cell-text">{operationSummary(record as BaseDataLogRecord)}</OverflowTooltip> }, { title: "来源 IP", dataIndex: "ip", key: "ip", width: 122, render: (value: string) => <Typography.Text className="audit-time-text">{value}</Typography.Text> }, { title: "结果", dataIndex: "result", key: "result", width: 88, render: (value: LogResult) => resultTag(value) }, { title: "操作", key: "operations", width: 64, render: (_value: unknown, record: AuditLogRow) => <Button className="prototype-action-button" type="link" size="small" onClick={() => openDetail(record as BaseDataLogRecord)}>查看</Button> }]
-    : logType === "log-table"
-      ? [...commonColumns, { title: "数据表", dataIndex: "target", key: "target", width: 144, render: (value: string) => <OverflowTooltip title={value} className="prototype-table-cell-text">{value}</OverflowTooltip> }, { title: "操作详情", dataIndex: "detail", key: "detail", width: 344, render: (value: string) => <OverflowTooltip title={value} className="prototype-table-cell-text">{value}</OverflowTooltip> }, { title: "来源 IP", dataIndex: "ip", key: "ip", width: 122, render: (value: string) => <Typography.Text className="audit-time-text">{value}</Typography.Text> }, { title: "结果", dataIndex: "result", key: "result", width: 88, render: (value: LogResult) => resultTag(value) }]
-      : [...commonColumns, { title: "目标应用", dataIndex: "app", key: "app", width: 132, render: (value: string) => <OverflowTooltip title={value} className="prototype-table-cell-text">{value}</OverflowTooltip> }, { title: "操作对象", dataIndex: "target", key: "target", width: 160, render: (value: string) => <OverflowTooltip title={value} className="prototype-table-cell-text">{value}</OverflowTooltip> }, { title: "操作详情", dataIndex: "detail", key: "detail", width: 212, render: (value: string) => <OverflowTooltip title={value} className="prototype-table-cell-text">{value}</OverflowTooltip> }, { title: "来源 IP", dataIndex: "ip", key: "ip", width: 122, render: (value: string) => <Typography.Text className="audit-time-text">{value}</Typography.Text> }, { title: "结果", dataIndex: "result", key: "result", width: 88, render: (value: LogResult) => resultTag(value) }];
+  if (logType === "log-base") {
+    columns.push({ title: "操作途径", dataIndex: "path", width: "clamp(100px, 11cqw, 132px)", render: logText });
+  } else if (logType === "log-auth") {
+    columns.push({
+      title: "目标应用/角色", dataIndex: "recipients", width: "clamp(106px, 12cqw, 180px)",
+      className: detailCellClass, render: (names: string[]) => logText(names.join("，")),
+    });
+  }
+  columns.push(
+    {
+      title: logType === "log-table" ? "数据表" : "操作对象", dataIndex: "target", width: "clamp(118px, 14cqw, 212px)",
+      className: detailCellClass, render: logText,
+    },
+    {
+      title: "操作详情", dataIndex: "detail", className: detailCellClass,
+      render: (detail: string, record) => logText("affectedCount" in record ? `${record.action} ${record.affectedCount} 条数据` : detail),
+    },
+    {
+      title: "来源 IP", dataIndex: "ip", render: logMetadata,
+      width: logType === "log-base" ? "clamp(106px, 11cqw, 130px)" : "clamp(116px, 13.5cqw, 162px)",
+    },
+    {
+      title: "结果", dataIndex: "result", render: resultTag,
+      width: logType === "log-base" ? "clamp(68px, 8cqw, 88px)" : "clamp(84px, 10cqw, 120px)",
+    },
+  );
+  if (logType === "log-base") {
+    columns.push({
+      title: "操作", key: "operations", width: "clamp(76px, 9cqw, 104px)", fixed: "end",
+      render: (_, record) => "records" in record && (
+        <Button className="prototype-action-button" type="link" size="small" onClick={() => setDetailRecord(record)}>查看</Button>
+      ),
+    });
+  }
 
   return (
     <div className="prototype-table-workspace audit-log-workspace">
-      <div className="prototype-table-filterbar audit-log-filterbar">
-        <Space size={14} wrap>
-          <label className="prototype-filter-item audit-date-filter">
-            <span>操作时间</span>
-            <DatePicker.RangePicker
-              allowClear
-              locale={zhCN.DatePicker}
-              placeholder={["开始日期", "结束日期"]}
-              suffixIcon={<FixedCalendar size={16} strokeWidth={3} />}
-              onChange={(_dates, dateStrings) => setFilters((current) => ({ ...current, dateRange: dateStrings.filter(Boolean) as string[] }))}
-            />
-          </label>
-          <label className="prototype-filter-item">
-            <span>操作人</span>
-            <Input value={filters.user} placeholder="请输入" onChange={(event) => updateFilter("user", event.target.value)} />
-          </label>
-          {logType === "log-auth" && <label className="prototype-filter-item"><span>目标应用</span><Select value={filters.app || undefined} placeholder="全部应用" allowClear showSearch optionFilterProp="label" suffixIcon={<DownOutlined size={16} />} options={appOptions} onChange={(value) => updateFilter("app", value)} /></label>}
-          {logType !== "log-auth" && <label className="prototype-filter-item"><span>{logType === "log-table" ? "数据表" : "操作对象"}</span><Select value={filters.target || undefined} placeholder="全部" allowClear showSearch optionFilterProp="label" suffixIcon={<DownOutlined size={16} />} options={targetOptions} onChange={(value) => updateFilter("target", value)} /></label>}
-          <label className="prototype-filter-item"><span>{logType === "log-auth" ? "授权类型" : "操作类型"}</span><Select value={filters.action || undefined} placeholder="全部" allowClear suffixIcon={<DownOutlined size={16} />} options={actionOptions} onChange={(value) => updateFilter("action", value)} /></label>
-          <Space size={8}>
-            <Button type="primary" icon={<SearchOutlined size={16} />} onClick={runSearch}>查询</Button>
-            {hasAppliedFilters && <Tooltip title="清空查询"><Button aria-label="清空查询" icon={<ClearOutlined size={16} />} onClick={clearSearch} /></Tooltip>}
-          </Space>
-        </Space>
-      </div>
-      <div className="prototype-table-container audit-log-table-container">
-        <div ref={tableScrollRef} className="prototype-table-scroll audit-log-table-scroll">
-          <Table columns={columns} dataSource={pagedRows} pagination={false} rowKey="key" rowHoverable={false} scroll={{ x: logType === "log-base" ? 1112 : 1060, y: tableBodyHeight }} tableLayout="fixed" locale={{ emptyText: "暂无匹配的日志记录" }} />
-          {tableScrollbar.thumbHeight > 0 && (
-            <div className="prototype-floating-scrollbar" style={{ top: tableHeaderHeight + 4, height: tableScrollbar.trackHeight }} aria-hidden="true">
-              <div className="prototype-floating-scrollbar-thumb" style={{ height: tableScrollbar.thumbHeight, transform: `translateY(${tableScrollbar.thumbOffset}px)` }} onPointerDown={handleTableScrollbarPointerDown} />
-            </div>
-          )}
-        </div>
-      </div>
-      <AccessTablePagination
-        current={currentPage}
-        pageSize={pageSize}
-        total={filteredRows.length}
-        onChange={(page, nextPageSize) => {
-          goToPage(page);
-          setPageSize(nextPageSize);
-        }}
+      <AuditLogFilters
+        {...filterProps}
+        fields={[
+          { name: "user", label: "操作人" },
+          logType === "log-auth"
+            ? { name: "app", label: "目标应用/角色", placeholder: "全部应用/角色", options: appOptions, searchable: true }
+            : { name: "target", label: logType === "log-table" ? "数据表" : "操作对象", options: targetOptions, searchable: true },
+          { name: "action", label: "操作类型", options: actionOptions },
+        ]}
       />
-      <Modal open={Boolean(detailRecord)} width={800} centered className="audit-detail-modal access-register-modal" title="操作详情" closeIcon={<CloseOutlined size={20} />} footer={null} onCancel={() => setDetailRecord(null)}>
-        {detailRecord && <div className="access-register-form-viewport">
-          <div ref={auditDetailScrollRef} className="access-register-form-scroll audit-detail-scroll">
-            <div className="audit-detail-content">
-          <div className="audit-detail-summary">
-            <div className="audit-detail-summary-item"><span className="audit-detail-summary-label"><Time size={16} aria-hidden="true" />操作时间：</span><span className="audit-detail-summary-value">{detailRecord.time}</span></div>
-            <div className="audit-detail-summary-item"><span className="audit-detail-summary-label"><User size={16} aria-hidden="true" />操作人：</span><span className="audit-detail-summary-value">{detailRecord.user}</span></div>
-            <div className="audit-detail-summary-item"><span className="audit-detail-summary-label"><AllApplication size={16} aria-hidden="true" />操作类型：</span><span className="audit-detail-summary-value">{detailRecord.action}</span></div>
-            <div className="audit-detail-summary-item"><span className="audit-detail-summary-label"><Notes size={16} aria-hidden="true" />目标表：</span><span className="audit-detail-summary-value">{detailRecord.target}</span></div>
-          </div>
-          {detailRecord.records.length ? <>
-            <div className="audit-detail-heading"><Typography.Text strong>涉及的数据记录</Typography.Text><span className="authorization-detail-heading-divider" aria-hidden="true" /><Typography.Text type="secondary">共 {detailRecord.records.length} 条</Typography.Text></div>
-            <div className="audit-record-list">
-              <div className="audit-record-header">
-                <span>数据 ID</span>
-                <span>操作</span>
-              </div>
-              {detailRecord.records.map((record) => <div className="audit-record-row" key={record.id}>
-                <span className="audit-record-id">{record.id}</span>
-                <Button className="prototype-action-button" type="link" size="small" onClick={() => viewRecordLogs(record.id)}>查看日志</Button>
-              </div>)}
-            </div>
-          </> : <Empty className="audit-detail-empty" image={Empty.PRESENTED_IMAGE_SIMPLE} description="该操作不涉及具体数据记录" />}
-            </div>
-          </div>
-          {auditDetailScrollbar.thumbHeight > 0 && (
-            <div className="access-register-floating-scrollbar" aria-hidden="true">
-              <div className="access-register-floating-scrollbar-thumb" style={{ height: auditDetailScrollbar.thumbHeight, transform: `translateY(${auditDetailScrollbar.thumbOffset}px)` }} onPointerDown={handleAuditDetailScrollbarPointerDown} />
-            </div>
-          )}
-        </div>}
-      </Modal>
+      <AuditLogTable {...pagination} rows={filteredRows} columns={columns} />
+      <AuditDetailModal open={Boolean(detailRecord)} title="操作详情" onClose={() => setDetailRecord(null)}>
+        {detailRecord && (
+          <>
+            <AuditDetailSummary items={[
+              { icon: Time, label: "操作时间", value: detailRecord.time },
+              { icon: User, label: "操作人", value: detailRecord.user },
+              { icon: AllApplication, label: "操作类型", value: detailRecord.action },
+              { icon: Notes, label: "目标表", value: detailRecord.target },
+            ]} />
+            {detailRecord.records.length ? (
+              <AuditDetailList
+                title="涉及的数据记录"
+                meta={<Typography.Text type="secondary">共 {detailRecord.records.length} 条</Typography.Text>}
+                columns={["数据 ID", "操作"]}
+              >
+                {detailRecord.records.map((record) => (
+                  <div className="audit-record-row" key={record.id}>
+                    <span className="audit-record-id">{record.id}</span>
+                    <Button className="prototype-action-button" type="link" size="small" onClick={() => viewRecordLogs(record.id)}>查看日志</Button>
+                  </div>
+                ))}
+              </AuditDetailList>
+            ) : (
+              <Empty className="audit-detail-empty" image={Empty.PRESENTED_IMAGE_SIMPLE} description="该操作不涉及具体数据记录" />
+            )}
+          </>
+        )}
+      </AuditDetailModal>
     </div>
   );
 }
@@ -2670,6 +2383,7 @@ export function AccessCenterPage() {
         {active === "log-base" && <AuditLogWorkspace logType="log-base" />}
         {active === "log-table" && <AuditLogWorkspace logType="log-table" />}
         {active === "log-auth" && <AuditLogWorkspace logType="log-auth" />}
+        {active === "log-api" && <ApiCallLogWorkspace />}
       </div>
     </AppShell>
   );
